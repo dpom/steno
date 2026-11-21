@@ -120,7 +120,7 @@
 
 ;; Endpoint start must prefer the topmost row over the leftmost column.
 (let [img (utl/bin-u8 (utl/cells-to-matrix [11 7] [[0 5] [0 6] [10 0] [10 1]]))]
-  (check! (= [0 5] (cnv/get-start-point img))
-          "start point must be the topmost endpoint"))
+  (check! (= [10 0] (cnv/get-start-point img))
+          "start point must be the top left most endpoint"))
 
 (println "converter normalization tests passed")

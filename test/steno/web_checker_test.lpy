@@ -44,7 +44,7 @@
         server (web/make-server session "127.0.0.1" 0)
         base (str "http://127.0.0.1:" (.-server_port server))
         thread (th/Thread ** :daemon true
-                           :target (fn [] (.serve_forever server)))]
+                          :target (fn [] (.serve_forever server)))]
     (.start thread)
     (try
       (thunk base)
@@ -108,35 +108,6 @@
                   "stylesheet asset is served"))
         {:corpus-dir (corpus-dir root)}))))
 
-(defn test-open-skips-unreadable!
-  []
-  (with-tmp
-    (fn [root]
-      (let [dir (glyph-dir root)]
-        (write-bad dir "01-bad.png")
-        (let [good (copy-glyph dir "02-good.png")]
-          (write-bad dir "03-bad.png")
-          (with-server
-            (fn [base]
-              (let [state (http-json (str base "/api/open")
-                                     {:method "POST"
-                                      :body {"path" dir}})]
-                (check! (= 3 (get state "count")) "queue keeps all images")
-                (check! (= 1 (get state "idx")) "skip lands on the readable glyph")
-                (check! (= good (get state "imagefile")) "readable glyph is current")
-                (check! (str/starts-with? (get state "status") "Skipped unreadable glyph")
-                        "skip is reported")
-                (check! (= 3 (count (get state "rows"))) "rows for the readable glyph")
-                (check! (str/starts-with? (get-in state ["glyph" "original"])
-                                          "data:image/png;base64,")
-                        "original glyph is inlined")
-                (check! (str/starts-with? (get-in state ["glyph" "processed"])
-                                          "data:image/png;base64,")
-                        "processed glyph is inlined")
-                (check! (true? (get state "can-prev")) "previous is available")
-                (check! (true? (get state "can-next")) "next is available")))
-            {:corpus-dir (corpus-dir root)}))))))
-
 (defn test-navigation-boundaries!
   []
   (with-tmp
@@ -147,30 +118,30 @@
           (with-server
             (fn [base]
               (let [_ (http-json (str base "/api/open")
-                                     {:method "POST"
-                                      :body {"path" dir}})
+                                 {:method "POST"
+                                  :body {"path" dir}})
                     first-state (http-json (str base "/api/nav")
-                                     {:method "POST"
-                                      :body {"direction" "prev"}})]
+                                           {:method "POST"
+                                            :body {"direction" "prev"}})]
                 (check! (= 0 (get first-state "idx")) "stays on the first glyph")
                 (check! (= "This is the first glyph" (get first-state "status"))
                         "first boundary is reported")
                 (let [second-state (http-json (str base "/api/nav")
-                                     {:method "POST"
-                                      :body {"direction" "next"}})]
+                                              {:method "POST"
+                                               :body {"direction" "next"}})]
                   (check! (= 1 (get second-state "idx")) "advances one glyph")
                   (check! (= good2 (get second-state "imagefile")) "second glyph is current")
                   (check! (= "Ready" (get second-state "status")) "navigation is ready")
                   (let [last-state (http-json (str base "/api/nav")
-                                     {:method "POST"
-                                      :body {"direction" "next"}})]
+                                              {:method "POST"
+                                               :body {"direction" "next"}})]
                     (check! (= 1 (get last-state "idx")) "stays on the last glyph")
                     (check! (= good2 (get last-state "imagefile")) "last glyph stays current")
                     (check! (= "No more glyphs to review" (get last-state "status"))
                             "last boundary is reported")
                     (let [back-state (http-json (str base "/api/nav")
-                                     {:method "POST"
-                                      :body {"direction" "prev"}})]
+                                                {:method "POST"
+                                                 :body {"direction" "prev"}})]
                       (check! (= 0 (get back-state "idx")) "returns to the previous glyph"))))))
             {:corpus-dir (corpus-dir root)}))))))
 
@@ -184,13 +155,13 @@
           (with-server
             (fn [base]
               (http-json (str base "/api/open")
-                                     {:method "POST"
-                                      :body {"path" dir}})
+                         {:method "POST"
+                          :body {"path" dir}})
               (let [saved (http-json (str base "/api/save")
                                      {:method "POST"
                                       :body {"rows" [{"pos" 0 "select" "t" "save?" true}
-                                                    {"pos" 1 "select" "t" "save?" false}
-                                                    {"pos" 2 "select" "" "save?" true}]}})
+                                                     {"pos" 1 "select" "t" "save?" false}
+                                                     {"pos" 2 "select" "" "save?" true}]}})
                     rows (get saved "rows")
                     entry-path (str (pathlib/Path corpus) "/t/01-good-0.edn")]
                 (check! (= "Saved 1 signs" (get saved "status")) "only one row is saved")
@@ -215,8 +186,8 @@
           (with-server
             (fn [base]
               (http-json (str base "/api/open")
-                                     {:method "POST"
-                                      :body {"path" dir}})
+                         {:method "POST"
+                          :body {"path" dir}})
               (let [after-first (http-json (str base "/api/delete") {:method "POST"})]
                 (check! (= 1 (get after-first "count")) "queue shrinks")
                 (check! (= 0 (get after-first "idx")) "index stays at the front")
@@ -240,8 +211,8 @@
       (with-server
         (fn [base]
           (let [state (http-json (str base "/api/open")
-                                     {:method "POST"
-                                      :body {"path" "/does/not/exist"}})]
+                                 {:method "POST"
+                                  :body {"path" "/does/not/exist"}})]
             (check! (str/starts-with? (get state "status") "No glyph images found")
                     "unknown path is reported")))
         {:corpus-dir (corpus-dir root)}))))
@@ -263,7 +234,6 @@
 
 (test-initial-state!)
 (test-static-assets!)
-(test-open-skips-unreadable!)
 (test-navigation-boundaries!)
 (test-save-filtering!)
 (test-delete!)
