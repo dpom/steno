@@ -4,8 +4,9 @@
    [steno.utils :as utl])
   (:import
    [io :as io]
-   [numpy :as np]
    [matplotlib.pyplot :as plt]
+   [networkx :as nx]
+   [numpy :as np]
    [subprocess :as sp]
    [tempfile :as tf]))
 
@@ -25,7 +26,7 @@
       (catch Exception e
         (println "Error sending to Emacs:" (str e))))))
 
-(defn- figure-to-bytes
+(defn figure-to-bytes
   "Convert the current figure into a tight PNG byte format, preserving the axes."
   []
   (let [buf (io/BytesIO)]
@@ -107,4 +108,13 @@
             (when (and ax (:roi glyph))
               (.imshow ax (:roi glyph) ** :cmap "gray"))))))
     (plt/tight_layout)
+    (display-image-stream (figure-to-bytes))))
+
+(defn show-graph
+  "Display in emacs a networkx graph which edges have an id attribute."
+  [G]
+  (let [pos (nx/spring_layout G)
+        edge-ids (nx/get_edge_attributes G "id")]
+    (nx/draw G pos ** :with_labels true)
+    (nx/draw_networkx_edge_labels G pos ** :edge_labels edge-ids)
     (display-image-stream (figure-to-bytes))))
