@@ -1,0 +1,14 @@
+(require '[steno.converter2 :as conv])
+
+(defn- check!
+  [cond msg]
+  (when-not cond
+    (throw (Exception. msg))))
+
+(def long-line
+  (mapv (fn [i] [0 i 1]) (range 400)))
+
+(check! (= long-line (conv/order-lseq long-line))
+        "order-lseq must handle a 400-point trace without nested lazy filters")
+
+(println "converter2 tests passed")

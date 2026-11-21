@@ -158,13 +158,17 @@
 
 (defn get-nodes
   [skeleton]
-  (let [vecini (ndimage/convolve skeleton kernel nil "constant" 0)
+  (let [start (get-start-point skeleton)
+        vecini (ndimage/convolve skeleton kernel nil "constant" 0)
         is-skel (np/equal skeleton 1)
-        nodes (np/argwhere (np/logical_and is-skel (np/logical_or (np/equal vecini 1) (np/greater vecini 2))))]
-    (->> nodes
-         (mapv (fn [a] [(int (aget a 0)) (int (aget a 1))]))
-         clean-nodes
-         (sort-by second))))
+        nodes (->> (np/logical_or (np/equal vecini 1) (np/greater vecini 2))
+                   (np/logical_and is-skel)
+                   np/argwhere
+                   (mapv (fn [a] [(int (aget a 0)) (int (aget a 1))]))
+                   (remove #{start})
+                   clean-nodes
+                   (sort-by second))]
+    (into [start] nodes)))
 
 (defn get-adiacent
   "Get adiacents nodes of a specified node."
@@ -188,12 +192,12 @@
                    (sort-by second)
                    first)]
     (loop [start start
-           rest (remove #{start} lseq)
+           rest (vec (remove #{start} lseq))
            result [start]]
       (if (empty? rest)
         result
         (let [new-start (first (neighbors rest start))]
-          (recur new-start (remove #{new-start} rest) (conj result new-start)))))))
+          (recur new-start (vec (remove #{new-start} rest)) (conj result new-start)))))))
 
 (defn build-edge
   [nodes {:keys [lseq] :as shape}]
@@ -226,6 +230,8 @@
   [edges]
   (loop [processed []
          todo edges]
+    (tap> {:done (mapv :id processed)
+           :todo (mapv :id todo)})
     (if-not (seq todo)
       processed
       (let [[new-el new-todo] (check-duplicate-edge todo)]
