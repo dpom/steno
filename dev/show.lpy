@@ -114,7 +114,7 @@
   "Display in emacs a networkx graph which edges have an id attribute."
   [G]
   (let [pos (nx/spring_layout G)
-        edge-ids (nx/get_edge_attributes G "id")]
+        edge-ids (nx/get_edge_attributes G "length")]
     (nx/draw G pos ** :with_labels true)
     (nx/draw_networkx_edge_labels G pos ** :edge_labels edge-ids)
     (display-image-stream (figure-to-bytes))))
