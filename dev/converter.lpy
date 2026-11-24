@@ -3,7 +3,7 @@
   (:require
    [dev.show :as show]
    [steno.imageprocessor :as imgproc]
-   [steno.converter2 :as conv]
+    [steno.converter :as conv]
    [steno.utils :as utl])
   (:import
    [cv2 :as cv2]
@@ -21,7 +21,7 @@
 (defn test-classifier
   [filepath]
   (let [shapes (get-shapes filepath)]
-    (mapv #((juxt :type :len) %) shapes)))
+    (mapv #((juxt :ltype :len) %) shapes)))
 
 (defn show-seg-skeleton
   [filepath]
@@ -34,4 +34,4 @@
 (defn show-shapes
   "Show two shapes of a sequences of shapes."
   [shapes n1 n2]
-  (show/show-two-lseqs [(:lseq (nth shapes n1)) (:lseq (nth shapes n2))]))
+  (show/show-two-lseqs [(:lineseq (nth shapes n1)) (:lineseq (nth shapes n2))]))

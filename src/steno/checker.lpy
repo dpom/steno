@@ -34,7 +34,7 @@
     (when-not (nil? image)
       (-> image
           img/process-image
-          cnv/image-to-wsign))))
+          cnv/image->wsign))))
 
 (defn build-rows
   "Translate every lsign of WSIGN and build one review row per lsign.

@@ -47,7 +47,7 @@
    :col col
    :wsign (-> (:roi glyph)
               img/process-image
-              conv/image-to-wsign)})
+              conv/image->wsign)})
 
 (defn extract-lsign-from-image!
   "Extract all lsigns from a FILEIMAGE and save them as edn files in OUTPUTDIR."

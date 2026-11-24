@@ -170,6 +170,8 @@
                 (let [entry (utl/load-edn entry-path)]
                   (check! (= 0 (:pos entry)) "entry keeps the lsign position")
                   (check! (= good (:fileimage entry)) "entry keeps the source image")
+                  (check! (every? #(contains? entry %) [:ltype :lineseq :len])
+                          "entry keeps the lsign contract fields")
                   (check! (vector? (:lineseq entry)) "entry keeps the lineseq"))
                 (check! (= "t" (get (first rows) "select")) "first selection is merged")
                 (check! (false? (get (second rows) "save?")) "unchecked save is merged")

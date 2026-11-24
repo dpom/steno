@@ -1,5 +1,5 @@
-(require '[steno.converter :as cnv])
-(require '[steno.utils :as utl])
+(require '[steno.converter :as conv]
+         '[steno.utils :as utl])
 (import [numpy :as np])
 
 (defn- check!
@@ -7,120 +7,245 @@
   (when-not cond
     (throw (Exception. msg))))
 
-(defn- lseq
-  "Build a lineseq of [x y 1] cells from [[x y] ...] coordinates."
-  [coords]
-  (mapv (fn [[x y]] [x y 1]) coords))
+(defn- contract?
+  [lsign]
+  (and (= #{:ltype :lineseq :len} (set (keys lsign)))
+       (seq (:lineseq lsign))
+       (integer? (:len lsign))))
 
-(defn- square-ring
-  "Cells of an N x N square perimeter, ordered as one closed line."
+(defn- square-ring-cells
   [n]
   (let [last-i (dec n)]
-    (lseq (concat
-           (map (fn [c] [0 c]) (range n))
-           (map (fn [r] [r last-i]) (range 1 n))
-           (map (fn [c] [last-i c]) (reverse (range 0 last-i)))
-           (map (fn [r] [r 0]) (reverse (range 1 last-i)))))))
+    (concat (map (fn [c] [0 c]) (range n))
+            (map (fn [r] [r last-i]) (range 1 n))
+            (map (fn [c] [last-i c]) (reverse (range 0 last-i)))
+            (map (fn [r] [r 0]) (reverse (range 1 last-i))))))
 
-;; diamond ring: every cell has exactly 2 neighbours, so the glyph has no
-;; degree-1 endpoints. This is the "loop-start" case: extraction must fall
-;; back to a foreground start cell and walk the whole loop as a single lsign.
-;; The ring has 8 cells, below type-0-min-len (20), so it is classified as
-;; linear even though it is geometrically closed.
-(def diamond
-  (np/array [[0 0 1 0 0 0]
-             [0 1 0 1 0 0]
-             [1 0 0 0 1 0]
-             [0 1 0 1 0 0]
-             [0 0 1 0 0 0]]))
+(defn- square-ring-img
+  [n]
+  (utl/bin-u8 (utl/cells-to-matrix [n n] (square-ring-cells n))))
 
-(check! (nil? (seq (utl/endpoint-coords (utl/bin-u8 diamond))))
-        "ring must have no degree-1 endpoints")
-(check! (= [0 2] (cnv/get-start-point (utl/bin-u8 diamond)))
-        "loop-start must fall back to the topmost-leftmost foreground cell")
+(defn- square-ring-lseq
+  [n]
+  (:lineseq (first (conv/extract-basic-shapes (square-ring-img n)))))
 
-(let [ring (let [[rs cs] (np/where (np/greater (utl/bin-u8 diamond) 0))]
-             (set (map (fn [r c] [(int r) (int c)]) rs cs)))
-      w (cnv/image-to-wsign (utl/bin-u8 diamond))]
-  (check! (= 1 (count w)) "closed ring must yield 1 lsign")
-  (check! (= 8 (count (:lineseq (first w)))) "loop must contain every cell once")
-  (check! (= ring (set (map (fn [[x y _]] [x y]) (:lineseq (first w)))))
-          "loop line-seq must cover exactly the ring cells")
-  (check! (= 1 (:ltype (first w)))
-          "short closed ring stays linear because type-0-min-len is 20"))
+(def long-line
+  (mapv (fn [i] [0 i 1]) (range 400)))
 
-;; type-0-min-len remains the loop threshold.
-(check! (= 1 (cnv/get-ltype (lseq [[0 0] [0 1] [0 2] [0 3] [1 3] [1 2] [1 1] [1 0]])))
-        "8-cell closed ring must be linear")
-(check! (= 0 (cnv/get-ltype (square-ring 6)))
-        "20-cell closed ring must be a loop")
+(check! (= long-line (conv/order-lseq long-line))
+        "order-lseq must handle a 400-point trace without nested lazy filters")
+(let [lseq (square-ring-lseq 6)]
+  (check! (= (count lseq) (count (conv/order-lseq lseq)))
+          "order-lseq must handle a closed trace without an endpoint"))
 
-;; A single short trace must terminate and be preserved.
-(let [short (lseq [[0 0]])
-      res (cnv/normalize-lineseqs [short])]
-  (check! (= [short] res) "single short trace must terminate and be preserved"))
+;; geometry helpers
 
-;; A blank image must produce no lineseqs.
-(check! (= [] (cnv/image-to-lineseq (np/zeros [5 5] ** :dtype np/uint8)))
-        "blank image must yield an empty lineseq vector")
+(check! (= 5.0 (conv/pt-dist [0 0] [3 4]))
+        "pt-dist must compute the euclidean distance")
+(check! (= [[0 1]] (vec (conv/neighbors [[0 0] [0 1] [0 2] [5 5]] [0 0])))
+        "neighbors must keep only points within 1.5")
+(check! (= [[0 2] [0 1] [0 0]]
+           (conv/order-path [[0 2] [0 0] [0 1]]))
+        "order-path must walk a trace from an endpoint")
+(check! (= 3.0 (conv/arc-length [[0 0] [0 1] [0 3]]))
+        "arc-length must sum distances between consecutive points")
+(check! (= :straight-line (conv/classify-shape (mapv (fn [c] [0 c]) (range 20))))
+        "a long straight trace must be a straight-line")
+(check! (= :loop
+           (conv/classify-shape
+            (let [n 6 last-i (dec n)]
+              (concat (map (fn [c] [0 c]) (range n))
+                      (map (fn [r] [r last-i]) (range 1 n))
+                      (map (fn [c] [last-i c]) (reverse (range 0 last-i)))
+                      (map (fn [r] [r 0]) (reverse (range 1 last-i)))))))
+        "a closed trace with a small chord must be a loop")
 
-;; The parallel branch must not drop 3+ traces.
-(let [traces [(lseq [[0 0] [0 1] [0 2]])
-              (lseq [[20 0] [20 1] [20 2]])
-              (lseq [[40 0] [40 1] [40 2]])]
-      res (cnv/normalize-lineseqs traces)]
-  (check! (= 3 (count res)) "3 parallel traces must all be preserved")
-  (check! (= 9 (reduce + (map count res))) "3 parallel traces must keep every cell"))
+;; cell helpers
 
-;; Disjoint traces must not be fused.
-(check! (= 2 (count (cnv/normalize-lineseqs
-                     [(lseq [[0 0] [0 1] [0 2]])
-                      (lseq [[0 20] [0 21] [0 22]])])))
-        "non-adjacent traces must stay separate")
+(def small-mat (np/array [[0 0 0] [0 1 1] [0 0 0]]))
+(check! (= 1 (conv/get-cell-value small-mat [1 1]))
+        "get-cell-value must read an in-bounds cell")
+(check! (= 0 (conv/get-cell-value small-mat [-1 0]))
+        "get-cell-value must return 0 above the matrix")
+(check! (= 0 (conv/get-cell-value small-mat [9 9]))
+        "get-cell-value must return 0 below the matrix")
+(check! (= 1 (conv/get-cell-value small-mat [1 1] [0 1]))
+        "get-cell-value must apply the direction offset")
+(check! (= 128 (conv/get-cnum small-mat (np/array [1 1])))
+        "get-cnum must set the east bit for an eastern neighbor")
+(check! (= [1 1 128] (conv/get-lseq-element small-mat (np/array [1 1])))
+        "get-lseq-element must return row, column and cnum")
 
-;; Adjacent traces must join in either orientation.
-(let [a (lseq (map (fn [c] [0 c]) (range 16)))
-      b (lseq (map (fn [c] [0 c]) (range 16 32)))
-      b-rev (vec (reverse b))]
-  (check! (= 1 (count (cnv/normalize-lineseqs [a b])))
-          "forward adjacent traces must join")
-  (check! (= 32 (count (first (cnv/normalize-lineseqs [a b]))))
-          "forward join must keep every cell")
-  (check! (= 1 (count (cnv/normalize-lineseqs [a b-rev])))
-          "reverse adjacent traces must join")
-  (check! (= 32 (count (first (cnv/normalize-lineseqs [a b-rev]))))
-          "reverse join must keep every cell"))
+;; node helpers
 
-;; Two parallel traces sharing both endpoints form one closed line.
-(let [a (lseq (map (fn [c] [0 c]) (range 16)))
-      b (lseq (map (fn [c] [1 c]) (range 16)))
-      res (cnv/normalize-lineseqs [a b])]
-  (check! (= 1 (count res)) "two parallel traces must form one line")
-  (check! (= 32 (count (first res))) "loop join must keep every cell")
-  (check! (cnv/neighbors? (first (first res)) (last (first res)))
-          "joined parallel traces must be closed")
-  (check! (= 0 (cnv/get-ltype (first res)))
-          "closed 32-cell line must be a loop"))
+(check! (= [2 3] (conv/median-point [[1 2] [3 4]]))
+        "median-point must return the medians of rows and columns")
+(check! (conv/adiacent? [0 0 1] [1 1 1])
+        "adiacent? must use manhattan distance 2 by default")
+(check! (not (conv/adiacent? [0 0 1] [2 2 1]))
+        "adiacent? must reject points farther than 2")
+(check! (conv/adiacent? [0 0 1] [2 2 1] 6)
+        "adiacent? must honor a custom threshold")
+(check! (= [] (conv/clean-nodes []))
+        "clean-nodes must return an empty vector for no nodes")
+(check! (= [[0 0] [4 4]]
+           (conv/clean-nodes [[0 0 1] [0 1 1] [4 4 1]]))
+        "clean-nodes must merge adjacent nodes and keep separate ones")
 
-;; A 3-way junction must keep its branches separate instead of concatenating
-;; them into one artificial line.
-(let [a (lseq (map (fn [i] [0 i]) (range 12)))
-      b (lseq (map (fn [i] [i 0]) (range 12)))
-      c (lseq (map (fn [i] [i i]) (range 12)))
-      res (cnv/normalize-lineseqs [a b c])]
-  (check! (= 3 (count res)) "3-way junction must keep 3 branches"))
+(check! (= [] (vec (utl/true-coords
+                    (conv/get-junctions
+                     (utl/bin-u8 (utl/cells-to-matrix [1 5] (mapv (fn [c] [0 c]) (range 5))))))))
+        "get-junctions must not mark cells on a straight trace")
+(def plus-img
+  (utl/bin-u8 (utl/cells-to-matrix [3 3] [[0 1] [1 0] [1 1] [1 2] [2 1]])))
+(check! (some #(= [1 1] %) (utl/true-coords (conv/get-junctions plus-img)))
+        "get-junctions must mark a four-way center cell")
 
-;; A tiny fragment sitting on a junction is noise and must be dropped, while
-;; the larger branches survive.
-(let [a (lseq (map (fn [i] [0 i]) (range 12)))
-      b (lseq (map (fn [i] [i 0]) (range 12)))
-      noise (lseq [[0 0]])
-      res (cnv/normalize-lineseqs [a b noise])]
-  (check! (= 2 (count res)) "junction noise must not become a lsign"))
+(def line-img
+  (utl/bin-u8 (utl/cells-to-matrix [1 20] (mapv (fn [c] [0 c]) (range 20)))))
+(check! (= [[0 0] [0 19]] (conv/get-nodes line-img))
+        "get-nodes must return the two endpoints of a straight trace")
+(check! (= 1 (conv/get-adiacent [[0 0] [0 19]] [0 19]))
+        "get-adiacent must return the index of the closest node")
+(check! (= [[:straight-line 20]]
+           (mapv (juxt :ltype :len) (conv/extract-basic-shapes line-img)))
+        "extract-basic-shapes must classify a long straight trace")
 
-;; Endpoint start must prefer the topmost row over the leftmost column.
-(let [img (utl/bin-u8 (utl/cells-to-matrix [11 7] [[0 5] [0 6] [10 0] [10 1]]))]
-  (check! (= [10 0] (cnv/get-start-point img))
-          "start point must be the top left most endpoint"))
+(def edge-a {:start 0 :end 1 :lineseq [[0 0 1] [0 1 1]] :len 2 :ltype :curve})
+(def edge-b {:start 0 :end 1 :lineseq [[1 0 1] [1 1 1]] :len 2 :ltype :curve})
+(let [[merged remaining] (conv/check-duplicate-edge [edge-a edge-b])]
+  (check! (= :loop (:ltype merged))
+          "two edges with the same endpoints must be classified as a loop")
+  (check! (= 4 (:len merged))
+          "a merged loop must sum the lengths of its two edges")
+  (check! (empty? remaining)
+          "both merged edges must be removed from the pending list"))
 
-(println "converter normalization tests passed")
+;; graph helpers
+
+(def triangle {#{0 1} {:start 0 :end 1 :len 1}
+               #{1 2} {:start 1 :end 2 :len 1}
+               #{0 2} {:start 0 :end 2 :len 10}})
+(def triangle-graph (conv/make-graph triangle))
+(check! (= 10 (get (.get_edge_data triangle-graph 0 2) "weight"))
+        "make-graph must store the edge length as the weight attribute")
+(check! (= [[0 1] [1 2]]
+           (mapv vec (conv/get-path triangle-graph)))
+        "get-path must use edge weights, not hop counts")
+(check! (= [] (conv/get-path (conv/make-graph {})))
+        "get-path must return an empty path for an empty graph")
+(check! (= [] (conv/get-path (conv/make-graph {#{0} (assoc edge-a :end 0)})))
+        "get-path must return an empty path for a single-node graph")
+(check! (= 1 (count (conv/get-loops triangle-graph)))
+        "get-loops must find the single cycle of a triangle")
+(check! (= 3 (count (first (conv/get-loops triangle-graph))))
+        "each loop must contain one edge per side")
+
+(def triangle-loop [[0 1] [1 2] [2 0]])
+(def e02 {:start 0 :end 2 :lineseq [[2 0 1] [2 1 1]] :len 2 :ltype :curve})
+(def triangle-edges {#{0 1} edge-a #{1 2} edge-b #{0 2} e02})
+(def triangle-lseq [[0 0 1] [0 1 1] [1 0 1] [1 1 1] [2 1 1] [2 0 1]])
+(def triangle-lsign {:ltype :loop :start 0 :end 1 :len 6 :lineseq triangle-lseq})
+(check! (= triangle-loop (conv/get-loop-containing [triangle-loop] [2 1]))
+        "get-loop-containing must match an edge in either direction")
+(check! (nil? (conv/get-loop-containing [triangle-loop] [0 3]))
+        "get-loop-containing must return nil when no loop matches")
+(check! (= [[1 2] [2 0] [0 1]]
+           (conv/shift-loop-to-edge triangle-loop [1 2]))
+        "shift-loop-to-edge must rotate the matching edge to the front")
+(check! (= {:start 1 :end 0 :lineseq [[0 1 1] [0 0 1]]}
+           (select-keys (conv/normalize-lsign edge-a [1 0]) [:start :end :lineseq]))
+        "normalize-lsign must reverse an edge drawn against the path")
+(check! (= edge-a (conv/normalize-lsign edge-a [0 1]))
+        "normalize-lsign must leave an aligned edge unchanged")
+
+;; wsign construction
+
+(let [ctx (conv/add-edge-to-wsign
+           {:edges {#{0 1} edge-a #{1 2} edge-b} :wsign []}
+           [0 1]
+           edge-a)]
+  (check! (= 1 (count (:wsign ctx)))
+          "add-edge-to-wsign must append the edge to wsign")
+  (check! (= #{#{1 2}} (set (keys (:edges ctx))))
+          "add-edge-to-wsign must remove only the consumed edge")
+  (check! (= edge-b (get (:edges ctx) #{1 2}))
+          "add-edge-to-wsign must keep the remaining edges map searchable"))
+
+(let [ctx {:edges {#{0 1} edge-a #{1 2} edge-b}
+           :path [[0 1] [1 2]]
+           :loops []
+           :wsign []}
+      res (conv/build-wsign ctx)]
+  (check! (= [edge-a edge-b] res)
+          "build-wsign must append every edge along the path"))
+
+(check! (= triangle-lsign (conv/build-loop triangle-edges triangle-loop))
+        "build-loop must merge cycle edges into one oriented lsign")
+
+(let [ctx (conv/add-loop-to-wsign
+           {:edges triangle-edges
+            :loops [triangle-loop]
+            :wsign []}
+           [0 1]
+           triangle-loop)]
+  (check! (= [triangle-lsign] (:wsign ctx))
+          "add-loop-to-wsign must append the combined loop lsign")
+  (check! (empty? (:edges ctx))
+          "add-loop-to-wsign must consume every edge of the loop")
+  (check! (empty? (:loops ctx))
+          "add-loop-to-wsign must remove the emitted loop"))
+
+(check! (= [] (conv/normalize-wsign []))
+        "normalize-wsign must return an empty vector for no lsigns")
+(let [res (conv/normalize-wsign [edge-a edge-b])]
+  (check! (= 1 (count res))
+          "normalize-wsign must merge consecutive non-loop lsigns")
+  (check! (= 1 (:ltype (first res)))
+          "normalize-wsign must set ltype 1 for an ordinary segment")
+  (check! (= 4 (:len (first res)))
+          "normalize-wsign must sum the merged lengths")
+  (check! (contract? (first res))
+          "normalize-wsign must emit only the lsign contract keys")
+  (check! (= (into (:lineseq edge-a) (:lineseq edge-b)) (:lineseq (first res)))
+          "normalize-wsign must concatenate the merged lineseqs"))
+(let [res (conv/normalize-wsign [edge-a triangle-lsign edge-b])]
+  (check! (= [1 0 1] (mapv :ltype res))
+          "normalize-wsign must flush segments around a loop and set loop ltype 0")
+  (check! (every? contract? res)
+          "normalize-wsign must keep every emitted lsign within the contract"))
+
+;; corpus normalization
+
+(let [norm (conv/normalize2-lsign
+            {:ltype 1
+             :lineseq [[5 7 128] [5 8 136] [6 7 144]]
+             :len 3})]
+  (check! (= [[0 0 128] [0 1 136] [1 0 144]] (:lineseq norm))
+          "normalize2-lsign must rebase the lineseq to the origin")
+  (check! (= 3 (:len norm))
+          "normalize2-lsign must recompute the corpus length")
+  (check! (= 1 (:width norm) (:height norm))
+          "normalize2-lsign must compute corpus width and height")
+  (check! (= 1 (:ltype norm))
+          "normalize2-lsign must preserve the ltype"))
+
+;; entry point
+
+(check! (= [] (conv/image->wsign (np/zeros [5 5] ** :dtype np/uint8)))
+        "a blank image must produce an empty wsign")
+(let [wsign (conv/image->wsign (square-ring-img 6))]
+  (check! (= 1 (count wsign))
+          "a closed trace must produce one lsign")
+  (check! (= [0] (mapv :ltype wsign))
+          "a closed trace must produce a loop lsign")
+  (check! (= 20 (count (:lineseq (first wsign))))
+          "a loop lsign must cover every ring cell"))
+(let [wsign (conv/image->wsign line-img)]
+  (check! (= [[1 20]]
+             (mapv (juxt :ltype :len) wsign))
+          "a long straight trace must produce one normalized lsign")
+  (check! (every? contract? wsign)
+          "image->wsign must emit only the lsign contract keys"))
+
+(println "converter tests passed")
