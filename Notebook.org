@@ -16113,3 +16113,66 @@ edges
     (build-wsign ctx)))
 
 #+end_src
+
+* 2026-11-24
+
+- am inlocuit converter cu converter2 dar rezultatele nu sunt grozave, in special ordinea lineseq  este gresita:
+  #+begin_src clojure
+(require
+ '[dev.show :as show]
+ '[dev.converter :as devconv]
+ '[steno.converter :as conv]
+ '[steno.utils :as utl])
+
+(import
+ [numpy :as np]
+ [math :as math]
+ [networkx :as nx])
+
+(def image-file "tmp/template/template-02-00.png")
+(def skeleton (devconv/get-skeleton image-file))
+(devconv/show-seg-skeleton image-file)
+
+(def nodes
+  (conv/get-nodes skeleton))
+  ;; => [[43 4] [21 5]]
+
+(def edges
+  (conv/get-edges skeleton nodes))
+{#{0 1} {:lineseq [[24 4 64] [25 4 80] [26 4 80] [27 4 80] [28 4 80] [29 4 80] [30 4 80] [31 4 80] [32 4 80] [33 4 80] [34 4 80] [35 4 80] [36 4 80] [37 4 80] [38 4 80] [39 4 80] [40 4 80] [41 4 80] [42 4 80] [43 4 16]], :ltype :straight-line, :start 1, :end 0, :len 20},
+ #{1} {:lineseq [[19 4 16] [18 4 80] [17 4 66] [16 3 24] [15 3 80] [14 3 80] [13 3 80] [12 3 80] [11 3 80] [10 3 80] [9 3 80] [8 3 65] [7 4 20] [6 4 65] [5 5 5] [4 6 5] [3 7 5] [2 8 132] [2 9 160] [2 10 160] [2 11 160] [2 12 160] [2 13 40] [3 14 10] [4 15 10] [5 16 10] [6 17 10] [7 18 10] [8 19 10] [9 20 66] [10 20 80] [11 20 80] [12 20 80] [13 20 20] [14 19 65] [15 19 20] [16 18 5] [17 17 5] [18 16 33] [18 15 132] [19 14 33] [19 13 160] [19 12 160] [19 11 160] [19 10 160] [19 9 160] [19 8 128]], :ltype :loop, :start 1, :end 1, :len 47}}
+
+(def G (nx/Graph))
+
+(doseq [{:keys [start end len]} (vals edges)]
+  (.add_edge G start end ** :weight len))
+
+(show/show-graph G)
+
+(conv/get-path G)
+;; => [(0 1)]
+
+(defn compare-points
+  [[r1 c1] [r2 c2]]
+  (let [s1 (+ r1 c1)
+        s2 (+ r2 c2)]
+    (if (= s1 s2)
+      (compare c1 c2)
+      (compare s1 s2))))
+
+(sort compare-points nodes)
+;; => ([21 5] [43 4])
+
+(defn compare-lsign
+  [l1 l2]
+  (compare-points (first (:lineseq l1)) (first (:lineseq l2))))
+
+(sort compare-lsign (vals edges))
+;; => ({:lineseq [[19 4 16] [18 4 80] [17 4 66] [16 3 24] [15 3 80] [14 3 80] [13 3 80] [12 3 80] [11 3 80] [10 3 80] [9 3 80] [8 3 65] [7 4 20] [6 4 65] [5 5 5] [4 6 5] [3 7 5] [2 8 132] [2 9 160] [2 10 160] [2 11 160] [2 12 160] [2 13 40] [3 14 10] [4 15 10] [5 16 10] [6 17 10] [7 18 10] [8 19 10] [9 20 66] [10 20 80] [11 20 80] [12 20 80] [13 20 20] [14 19 65] [15 19 20] [16 18 5] [17 17 5] [18 16 33] [18 15 132] [19 14 33] [19 13 160] [19 12 160] [19 11 160] [19 10 160] [19 9 160] [19 8 128]], :ltype :loop, :start 1, :end 1, :len 47} {:lineseq [[24 4 64] [25 4 80] [26 4 80] [27 4 80] [28 4 80] [29 4 80] [30 4 80] [31 4 80] [32 4 80] [33 4 80] [34 4 80] [35 4 80] [36 4 80] [37 4 80] [38 4 80] [39 4 80] [40 4 80] [41 4 80] [42 4 80] [43 4 16]], :ltype :straight-line, :start 1, :end 0, :len 20})
+
+
+(conv/image->wsign skeleton)
+;; => [{:lineseq [[19 4 16] [18 4 80] [17 4 66] [16 3 24] [15 3 80] [14 3 80] [13 3 80] [12 3 80] [11 3 80] [10 3 80] [9 3 80] [8 3 65] [7 4 20] [6 4 65] [5 5 5] [4 6 5] [3 7 5] [2 8 132] [2 9 160] [2 10 160] [2 11 160] [2 12 160] [2 13 40] [3 14 10] [4 15 10] [5 16 10] [6 17 10] [7 18 10] [8 19 10] [9 20 66] [10 20 80] [11 20 80] [12 20 80] [13 20 20] [14 19 65] [15 19 20] [16 18 5] [17 17 5] [18 16 33] [18 15 132] [19 14 33] [19 13 160] [19 12 160] [19 11 160] [19 10 160] [19 9 160] [19 8 128]], :ltype 0, :len 47} {:lineseq [[24 4 64] [25 4 80] [26 4 80] [27 4 80] [28 4 80] [29 4 80] [30 4 80] [31 4 80] [32 4 80] [33 4 80] [34 4 80] [35 4 80] [36 4 80] [37 4 80] [38 4 80] [39 4 80] [40 4 80] [41 4 80] [42 4 80] [43 4 16]], :ltype 1, :len 20}]
+
+#+end_src
+-

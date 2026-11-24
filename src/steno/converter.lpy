@@ -28,6 +28,18 @@
         is-skel (np/equal skeleton 1)]
     (np/logical_and is-skel (np/greater vecini 2))))
 
+(defn compare-points
+  [[r1 c1] [r2 c2]]
+  (let [s1 (+ r1 c1)
+        s2 (+ r2 c2)]
+    (if (= s1 s2)
+      (compare c1 c2)
+      (compare s1 s2))))
+
+(defn compare-lsign
+  [l1 l2]
+  (compare-points (first (:lineseq l1)) (first (:lineseq l2))))
+
 (defn pt-dist
   "Euclidean distance between two [row column] points."
   [a b]
@@ -222,7 +234,7 @@
          np/argwhere
          (mapv (fn [a] [(int (aget a 0)) (int (aget a 1))]))
          clean-nodes
-         (sort-by second)
+         (sort compare-points)
          vec)))
 
 (defn get-adiacent
@@ -431,12 +443,35 @@
                 wsign)]
     (filterv identity (conj new-wsign prev))))
 
+(defn- get-loop-start
+  [line]
+  (reduce (fn [{:keys [min-x min-y] :as res} [pos [x y _]]]
+            (if (or (< x min-x) (and (= x min-x) (< y min-y)))
+              {:min-x x :min-y y :min-pos pos}
+              res))
+          {:min-x (first (first line))
+           :min-y (second (first line))
+           :min-pos 0}
+          (map-indexed list (rest line))))
+
+(defn- normalize-loop
+  [line]
+  (let [pos (:min-pos (get-loop-start line))]
+    (into (subvec line pos) (subvec line 0 pos))))
+
+(defn- normalize-liniar
+  [line]
+  (if (compare-points (first line) (last line))
+    line
+    (vec (reverse line))))
+
 (defn normalize2-lsign
-  "Shift LSIGN's lineseq to the axes origin and compute corpus dimensions."
-  [{:keys [lineseq] :as lsign}]
+  "Normalize lsign for corpus. Shift LSIGN's lineseq to the axes origin and compute corpus dimensions."
+  [{:keys [lineseq ltype] :as lsign}]
   (let [x-min (apply min (map first lineseq))
         y-min (apply min (map second lineseq))
-        new-lineseq (mapv (fn [[x y n]] [(- x x-min) (- y y-min) n]) lineseq)]
+        clean-lineseq (mapv (fn [[x y n]] [(- x x-min) (- y y-min) n]) lineseq)
+        new-lineseq (if (= ltype 1) (normalize-liniar clean-lineseq) (normalize-loop clean-lineseq))]
     (assoc lsign
            :lineseq new-lineseq
            :len (count new-lineseq)
@@ -467,7 +502,7 @@
              :wsign []}
         wsign (into (mapv #(standalone-loop-lsign (val %)) standalone)
                     (build-wsign ctx))]
-    (normalize-wsign wsign)))
+    (normalize-wsign (sort compare-lsign wsign))))
 
 (comment
 
