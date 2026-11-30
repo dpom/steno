@@ -2,9 +2,9 @@
   :fileimage "tmp/template/template-03-00.png",
   :pos 0,
   :ltype 1,
-  :len 29,
+  :len 28,
   :width 1,
-  :height 28,
+  :height 27,
   :lineseq [
     [
       0
@@ -144,14 +144,7 @@
     [
       27
       1
-      80
+      16
     ]
-    [
-      28
-      1
-      84
-    ]
-  ],
-  :column 0,
-  :row 0
+  ]
 }

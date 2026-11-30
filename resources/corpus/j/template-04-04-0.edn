@@ -2,8 +2,8 @@
   :fileimage "tmp/template/template-04-04.png",
   :pos 0,
   :ltype 1,
-  :len 78,
-  :width 58,
+  :len 77,
+  :width 57,
   :height 33,
   :lineseq [
     [
@@ -389,12 +389,7 @@
     [
       19
       57
-      40
-    ]
-    [
-      20
-      58
-      194
+      32
     ]
   ]
 }

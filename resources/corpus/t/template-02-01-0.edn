@@ -2,8 +2,8 @@
   :fileimage "tmp/template/template-02-01.png",
   :pos 0,
   :ltype 1,
-  :len 43,
-  :width 42,
+  :len 42,
+  :width 41,
   :height 5,
   :lineseq [
     [
@@ -214,14 +214,7 @@
     [
       0
       41
-      160
+      32
     ]
-    [
-      0
-      42
-      161
-    ]
-  ],
-  :column 0,
-  :row 0
+  ]
 }
