@@ -111,10 +111,10 @@
     (display-image-stream (figure-to-bytes))))
 
 (defn show-graph
-  "Display in emacs a networkx graph which edges have an id attribute."
+  "Display in emacs a networkx graph whose `len` edge lengths set the drawn distances."
   [G]
-  (let [pos (nx/spring_layout G)
-        edge-ids (nx/get_edge_attributes G "length")]
+  (let [pos (nx/kamada_kawai_layout G ** :weight "len")
+        edge-ids (nx/get_edge_attributes G "len")]
     (nx/draw G pos ** :with_labels true)
     (nx/draw_networkx_edge_labels G pos ** :edge_labels edge-ids)
     (display-image-stream (figure-to-bytes))))

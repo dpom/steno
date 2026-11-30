@@ -11,9 +11,13 @@
    [scipy.ndimage :as ndimage]
    [statistics :as stats]))
 
-(def min-length
+(def min-edge-length
   "Minimum number of cells a connected component must have to become an edge."
   10)
+
+(def min-loop-length
+  "Minimum number of cells a connected component must have to become a loop."
+  12)
 
 (def kernel
   "8-connected convolution kernel used to count foreground neighbours."
@@ -151,7 +155,7 @@
       (cons '~m args#))))
 
 (defn clean-nodes
-  "Merge nodes whose Manhattan distance is at most 2 into a single median point."
+  "Merge adiacents nodes into a single median point."
   [nodes]
   (if-let [first-node (first nodes)]
     (loop [grup [first-node]
@@ -161,7 +165,7 @@
         (conj result (median-point grup))
         (let [el (first toprocess)
               new-toprocess (rest toprocess)]
-          (if (apply (make-fn or) (map #(adiacent? el %) grup))
+          (if (apply (make-fn or) (map #(adiacent? el % min-loop-length) grup))
             (recur (conj grup el) new-toprocess result)
             (recur [el] new-toprocess (conj result (median-point grup)))))))
     []))
@@ -196,7 +200,7 @@
                                 {:label label
                                  :lseq (component-lseq skeleton labels label)})))
         closed (filterv (fn [{:keys [lseq]}]
-                          (and (>= (count lseq) min-length)
+                          (and (>= (count lseq) min-edge-length)
                                (simple-cycle? skeleton lseq)))
                         components)
         closed-shapes (mapv (fn [{:keys [lseq]}]
@@ -215,7 +219,7 @@
                          (fn [label]
                            (let [lseq (component-lseq skcopy labels label)
                                  lungime-arc (count lseq)]
-                             (when (>= lungime-arc min-length)
+                             (when (>= lungime-arc min-edge-length)
                                {:ltype (classify-shape lseq)
                                 :lineseq lseq
                                 :len lungime-arc})))
@@ -238,14 +242,19 @@
          vec)))
 
 (defn get-adiacent
-  "Return the index of the first node in NODES adjacent to NODE, or nil."
+  "Return the index of the first node in NODES adjacent to NODE, or the the nearest node."
   [nodes node]
-  (reduce (fn [res [idx n]]
-            (if (adiacent? node n 6)
-              (reduced idx)
-              res))
-          nil
-          (map-indexed vector nodes)))
+  (let [init-acc [0 (pt-dist (first nodes) node)]
+        [best-node _] (reduce (fn [[b min-dist :as acc] [idx n]]
+                                (if (adiacent? node n 6)
+                                  (reduced [idx 0])
+                                  (let [dist (pt-dist node n)]
+                                    (if (< dist min-dist)
+                                      [idx dist]
+                                      acc))))
+                              init-acc
+                              (map-indexed vector nodes))]
+    best-node))
 
 (defn order-lseq
   "Reorder row-sorted LSEQ cells into trace order, from start point to end point."
@@ -289,11 +298,15 @@
       (reduce (fn [result {edg-start :start edg-end :end edg-lineseq :lineseq edg-ltype :ltype edg-len :len :as edg}]
                 (cond
                   (= edg-ltype :loop) result
-                  (and (= start edg-start) (= end edg-end)) (reduced [(assoc current-edge
-                                                                             :lineseq (into lineseq (reverse edg-lineseq))
-                                                                             :len (+ len edg-len)
-                                                                             :ltype :loop)
-                                                                      (remove #{edg} (rest edges))])
+                  (and (= start edg-start) (= end edg-end)) (reduced
+                                                             [(let [new-len (+ len edg-len)]
+                                                                (if (< new-len min-loop-length)
+                                                                  current-edge
+                                                                  (assoc current-edge
+                                                                         :lineseq (into lineseq (reverse edg-lineseq))
+                                                                         :len new-len
+                                                                         :ltype :loop)))
+                                                              (remove #{edg} (rest edges))])
                   :else result))
               no-dup-result
               (rest edges)))))
@@ -319,29 +332,29 @@
 
 (defn make-graph
   "Build an undirected networkx graph from the EDGES map. Each edge length is
-   stored as its `weight` attribute so shortest-path queries can use it."
+   stored as its `len` attribute so shortest-path queries can use it."
   [edges]
   (let [graph (nx/Graph)]
     (doseq [{:keys [start end len]} (vals edges)]
-      (.add_edge graph start end ** :weight len))
+      (.add_edge graph start end ** :len len))
     graph))
 
 (defn get-path
-  "Return the weighted shortest-path edges between the two most distant nodes
-   of graph G. Graphs with fewer than two nodes yield an empty path."
+  "Return the length-weighted shortest-path edges between the two most distant
+   nodes of graph G. Graphs with fewer than two nodes yield an empty path."
   [G]
   (let [nodes (vec (.-nodes G))]
     (if (< (count nodes) 2)
       []
       (let [[start end _] (->> nodes
                                (map (fn [nod]
-                                      (let [d (nx/single_source_dijkstra_path_length G nod ** :weight "weight")
+                                      (let [d (nx/single_source_dijkstra_path_length G nod ** :weight "len")
                                             n (last d)]
                                         [nod n (aget d n)])))
                                (filter (fn [[a b _]] (< a b)))
                                (sort-by last)
                                last)]
-        (->> (nx/shortest_path G start end ** :weight "weight")
+        (->> (nx/shortest_path G start end ** :weight "len")
              (partition 2 1)
              vec)))))
 
@@ -381,7 +394,7 @@
            :lineseq (vec (reverse lineseq)))
     lsign))
 
-(defn add-edge-to-wsign
+(defn add-line-edge-to-wsign
   "Append EDGE to the wsign in ctx and remove it from the edges map."
   [{:keys [edges wsign] :as ctx} pts edge]
   (assoc ctx
@@ -403,27 +416,45 @@
            :end end
            :ltype :loop)))
 
-(defn add-loop-to-wsign
+(defn add-combined-loop-to-wsign
   "Append LOOP as one combined lsign, starting at the edge matching PTS."
   [{:keys [edges loops] :as ctx} pts loop]
   (let [new-edge (build-loop edges (shift-loop-to-edge loop pts))]
-    (assoc (add-edge-to-wsign ctx pts new-edge)
+    (assoc (add-line-edge-to-wsign ctx pts new-edge)
            :edges (apply dissoc edges (map set loop))
            :loops (vec (remove #{loop} loops)))))
+
+(defn add-loop-edge-to-wsign
+  "Append a loop edge to wsign."
+  [{:keys [edges wsign] :as ctx} point]
+  (let [edg (get edges #{point})]
+    (if (and edg (> (:len edg) min-loop-length))
+      (assoc ctx
+             :wsign (conj wsign edg)
+             :edges (dissoc edges #{point}))
+      ctx)))
+
+(defn add-edge-to-wsign
+  "Append an edge to wsign."
+  [{:keys [edges loops] :as ctx} pts]
+  (if-let [edg (get edges (set pts))]
+    (if-let [lop (get-loop-containing loops pts)]
+      (add-combined-loop-to-wsign ctx pts lop)
+      (add-line-edge-to-wsign ctx pts edg))
+    ctx))
 
 (defn build-wsign
   "Walk the PATH edges of ctx in order and return their oriented lsigns. Edges
    belonging to a loop are emitted together in loop order."
-  [{:keys [edges path loops wsign] :as ctx}]
+  [{:keys [path wsign] :as ctx}]
   (if (empty? path)
     wsign
-    (let [p (first path)
+    (let [[start end :as pts] (first path)
           new-path (vec (rest path))
-          new-ctx (if-let [edg (get edges (set p))]
-                    (if-let [lop (get-loop-containing loops p)]
-                      (add-loop-to-wsign ctx p lop)
-                      (add-edge-to-wsign ctx p edg))
-                    ctx)]
+          new-ctx (-> ctx
+                      (add-loop-edge-to-wsign start)
+                      (add-edge-to-wsign pts)
+                      (add-loop-edge-to-wsign end))]
       (build-wsign (assoc new-ctx :path new-path)))))
 
 (defn normalize-wsign

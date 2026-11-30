@@ -16175,4 +16175,179 @@ edges
 ;; => [{:lineseq [[19 4 16] [18 4 80] [17 4 66] [16 3 24] [15 3 80] [14 3 80] [13 3 80] [12 3 80] [11 3 80] [10 3 80] [9 3 80] [8 3 65] [7 4 20] [6 4 65] [5 5 5] [4 6 5] [3 7 5] [2 8 132] [2 9 160] [2 10 160] [2 11 160] [2 12 160] [2 13 40] [3 14 10] [4 15 10] [5 16 10] [6 17 10] [7 18 10] [8 19 10] [9 20 66] [10 20 80] [11 20 80] [12 20 80] [13 20 20] [14 19 65] [15 19 20] [16 18 5] [17 17 5] [18 16 33] [18 15 132] [19 14 33] [19 13 160] [19 12 160] [19 11 160] [19 10 160] [19 9 160] [19 8 128]], :ltype 0, :len 47} {:lineseq [[24 4 64] [25 4 80] [26 4 80] [27 4 80] [28 4 80] [29 4 80] [30 4 80] [31 4 80] [32 4 80] [33 4 80] [34 4 80] [35 4 80] [36 4 80] [37 4 80] [38 4 80] [39 4 80] [40 4 80] [41 4 80] [42 4 80] [43 4 16]], :ltype 1, :len 20}]
 
 #+end_src
--
+- am imbunatatit ordonarea in converter acum refac corpus:
+  #+begin_src clojure
+  (require '[dev.check :as devck])
+
+(devck/check "pi" 0)
+
+(devck/check "t" 4)
+#+end_src
+
+* 2026-11-26
+
+- incerc sa "inchid" buclele ramase deschise:
+  #+begin_src clojure
+(require
+  '[basilisp.io :as bio]
+ '[dev.show :as show]
+ '[dev.converter :as devconv]
+ '[dev.check :as devchk]
+ '[steno.converter :as conv]
+ '[steno.utils :as utl]
+ '[steno.corpus :as corpus])
+
+
+(import
+ [numpy :as np]
+ [math :as math]
+ [networkx :as nx]
+ [os :as os])
+
+(def filepath (bio/path devchk/corpus-dir "a`" "template-02-02-0b.edn"))
+(def lsign (utl/load-edn filepath))
+
+(show/show-lsign lsign)
+
+(conv/classify-shape (:lineseq lsign))
+;; => :curve
+
+(def corpus-el (devchk/get-corpus-element "njs" 0))
+
+(split-with (complement (partial conv/adiacent? [50 90])) (:lineseq corpus-el))
+
+(defn show-split
+  [dir pos point]
+  (let [{:keys [lineseq]} (devchk/get-corpus-element dir pos)
+        ls (split-with (complement (partial conv/adiacent? point)) lineseq)]
+    (if (seq (second ls))
+      (do
+        (show/show-two-lseqs ls)
+        "ok")
+      "wrong split")))
+
+
+(devchk/check "njs" 0)
+
+(show-split "njs" 0 [35 90])
+
+(import [pathlib :as path])
+
+(defn add-filepath-sufix [filepath litera]
+  (let [stem-nou (str (. filepath stem) litera)]
+    (str (.with_stem filepath stem-nou))))
+
+  (import  [os.path :as path])
+
+(defn adauga-litera-str [nume-fisier litera]
+  (let [[baza extensie] (path/splitext nume-fisier)]
+    (str baza litera extensie)))
+
+(adauga-litera-str "imagine.png" "x")
+;; => "imaginex.png"
+
+(defn modif-filepath
+  [dir pos letter]
+  (let [p (bio/path devchk/corpus-dir dir)
+        f     (-> p
+                  os/listdir
+                  sort
+                  (nth pos))
+        [baza extensie] (path/splitext f)]
+    (bio/path p (str baza letter extensie))))
+
+(modif-filepath "njs" 0 "a")
+;; => /home/dan/pers/projects/steno/resources/corpus/njs/yoga-01-01a-00-00-0a.edn
+
+(defn split-el
+  [dir pos point letter1 letter2]
+  (let [{:keys [lineseq] :as el} (devchk/get-corpus-element dir pos)
+        [l1 l2] (split-with (complement (partial conv/adiacent? point)) lineseq)]
+    (if (seq l2)
+      (let [el1 (conv/normalize2-lsign
+                  (assoc el :lineseq l1))
+            el2 (conv/normalize2-lsign
+                  (assoc el :lineseq l2))]
+        (corpus/save-corpus-item (modif-filepath dir pos letter1) el1)
+        (corpus/save-corpus-item (modif-filepath dir pos letter2) el2)
+        "ok")
+      "wrong split")))
+
+(split-el "njs" 0 [35 90] "a" "b")
+
+(devchk/check "njs" 1)
+
+(devchk/check "cl" 0)
+
+(show-split "njs" 0 [35 90])
+
+(split-el "njs" 0 [35 90] "a" "b")
+#+end_src
+
+* 2026-11-29
+
+- am observat ca se "pierd" bucle in actualul algoritm:
+  #+begin_src clojure
+(require
+ '[dev.show :as show]
+ '[dev.converter :as devconv]
+ '[steno.converter :as conv]
+ '[steno.utils :as utl])
+
+(import
+ [numpy :as np]
+ [math :as math]
+ [networkx :as nx])
+
+(def image-file "tmp/yoga-01-01a/yoga-01-01a-16-02.png")
+(def skeleton (devconv/get-skeleton image-file))
+(devconv/show-seg-skeleton image-file)
+
+
+(def nodes (conv/get-nodes skeleton))
+(count nodes)
+;; => 44
+
+
+(def edges (conv/get-edges skeleton nodes))
+(count edges)
+;; => 27
+
+
+(first edges)
+;; => [#{45} {:end 45, :lineseq [[78 459 16] [77 459 80] [76 459 65] [75 460 20] [74 460 64]], :len 5, :start 45, :ltype :straight-line}]
+
+(keys edges)
+;; => (#{9 14} #{11} #{39 40} #{17 20} #{51 54} #{24 30} #{49 51} #{5 7} #{16} #{24 29} #{13 15} #{1 2} #{41 46} #{17} #{55 57} #{8} #{35 37} #{27 28} #{28 29} #{0 2} #{5} #{37 39} #{46} #{22} #{12 15} #{12} #{24} #{51} #{15} #{4 5} #{26 27} #{19 21} #{41 42} #{3} #{38 41} #{8 9} #{30 31} #{13} #{24 26} #{2 4} #{44 46} #{32 35} #{38 39} #{9 12} #{32 34} #{48} #{17 19} #{37 40} #{19 22} #{7 8} #{54} #{32 30} #{41 44} #{22 24} #{35 36} #{38 44})
+
+(def G (conv/make-graph edges))
+
+(show/show-graph G)
+
+(def nodes2 (conv/get-nodes skeleton))
+(count nodes2)
+;; => 54
+
+
+
+(first (.-edges G))
+;; => #py (17 20)
+
+(def  wsign (conv/image->wsign skeleton))
+(count wsign)
+;; => 4
+
+
+(mapv :ltype wsign)
+;; => [0 1 0 1]
+
+
+
+(def  wsign (conv/image->wsign skeleton))
+(count wsign)
+
+(show/show-two-lseqs [(:lineseq (nth wsign 2)) (:lineseq (nth wsign 3))])
+
+
+
+#+end_src

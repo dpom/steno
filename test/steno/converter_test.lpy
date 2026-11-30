@@ -40,6 +40,18 @@
 
 ;; geometry helpers
 
+(check! (= -1 (conv/compare-points [0 0] [1 0]))
+        "compare-points must order by row+column first")
+(check! (= -1 (conv/compare-points [0 1] [0 2]))
+        "compare-points must break diagonal ties by column")
+(check! (= [[1 0] [0 1] [0 2]]
+           (vec (sort conv/compare-points [[0 2] [1 0] [0 1]])))
+        "compare-points must be usable as a sort comparator")
+(check! (= 1
+           (conv/compare-lsign
+            {:lineseq [[0 2 1]]}
+            {:lineseq [[1 0 1]]}))
+        "compare-lsign must compare the first lineseq points")
 (check! (= 5.0 (conv/pt-dist [0 0] [3 4]))
         "pt-dist must compute the euclidean distance")
 (check! (= [[0 1]] (vec (conv/neighbors [[0 0] [0 1] [0 2] [5 5]] [0 0])))
@@ -86,11 +98,17 @@
         "adiacent? must reject points farther than 2")
 (check! (conv/adiacent? [0 0 1] [2 2 1] 6)
         "adiacent? must honor a custom threshold")
+(check! (= [0 0]
+           (conv/get-start-point
+            (utl/bin-u8 (utl/cells-to-matrix [1 3] [[0 0] [0 1] [0 2]]))))
+        "get-start-point must return the leftmost degree-1 endpoint")
+(check! (nil? (conv/get-start-point (np/zeros [5 5] ** :dtype np/uint8)))
+        "get-start-point must return nil for a blank image")
 (check! (= [] (conv/clean-nodes []))
         "clean-nodes must return an empty vector for no nodes")
-(check! (= [[0 0] [4 4]]
+(check! (= [[0 1]]
            (conv/clean-nodes [[0 0 1] [0 1 1] [4 4 1]]))
-        "clean-nodes must merge adjacent nodes and keep separate ones")
+        "clean-nodes must merge nodes within min-loop-length")
 
 (check! (= [] (vec (utl/true-coords
                     (conv/get-junctions
@@ -106,20 +124,32 @@
 (check! (= [[0 0] [0 19]] (conv/get-nodes line-img))
         "get-nodes must return the two endpoints of a straight trace")
 (check! (= 1 (conv/get-adiacent [[0 0] [0 19]] [0 19]))
-        "get-adiacent must return the index of the closest node")
+        "get-adiacent must return the index of an adjacent node")
+(check! (= 2 (conv/get-adiacent [[0 0] [20 20] [10 10]] [0 15]))
+        "get-adiacent must fall back to the nearest node")
 (check! (= [[:straight-line 20]]
            (mapv (juxt :ltype :len) (conv/extract-basic-shapes line-img)))
         "extract-basic-shapes must classify a long straight trace")
 
 (def edge-a {:start 0 :end 1 :lineseq [[0 0 1] [0 1 1]] :len 2 :ltype :curve})
 (def edge-b {:start 0 :end 1 :lineseq [[1 0 1] [1 1 1]] :len 2 :ltype :curve})
-(let [[merged remaining] (conv/check-duplicate-edge [edge-a edge-b])]
-  (check! (= :loop (:ltype merged))
-          "two edges with the same endpoints must be classified as a loop")
-  (check! (= 4 (:len merged))
-          "a merged loop must sum the lengths of its two edges")
+
+(check! (= {:ltype :straight-line
+            :lineseq (mapv (fn [c] [0 c 1]) (range 11))
+            :len 11 :start 0 :end 1}
+           (conv/build-edge
+            [[0 0] [0 10]]
+            {:ltype :straight-line
+             :lineseq (vec (reverse (mapv (fn [c] [0 c 1]) (range 11))))
+             :len 11}))
+        "build-edge must order cells and attach endpoint node indices")
+(let [short-a (assoc edge-a :len 5)
+      short-b (assoc edge-b :len 5)
+      [merged remaining] (conv/check-duplicate-edge [short-a short-b])]
+  (check! (= short-a merged)
+          "duplicate edges shorter than min-loop-length must not become a loop")
   (check! (empty? remaining)
-          "both merged edges must be removed from the pending list"))
+          "duplicate edges must be consumed even when they are too short to merge"))
 
 ;; graph helpers
 
@@ -127,11 +157,11 @@
                #{1 2} {:start 1 :end 2 :len 1}
                #{0 2} {:start 0 :end 2 :len 10}})
 (def triangle-graph (conv/make-graph triangle))
-(check! (= 10 (get (.get_edge_data triangle-graph 0 2) "weight"))
-        "make-graph must store the edge length as the weight attribute")
+(check! (= 10 (get (.get_edge_data triangle-graph 0 2) "len"))
+        "make-graph must store the edge length as the len attribute")
 (check! (= [[0 1] [1 2]]
            (mapv vec (conv/get-path triangle-graph)))
-        "get-path must use edge weights, not hop counts")
+        "get-path must use edge lengths, not hop counts")
 (check! (= [] (conv/get-path (conv/make-graph {})))
         "get-path must return an empty path for an empty graph")
 (check! (= [] (conv/get-path (conv/make-graph {#{0} (assoc edge-a :end 0)})))
@@ -161,16 +191,16 @@
 
 ;; wsign construction
 
-(let [ctx (conv/add-edge-to-wsign
+(let [ctx (conv/add-line-edge-to-wsign
            {:edges {#{0 1} edge-a #{1 2} edge-b} :wsign []}
            [0 1]
            edge-a)]
   (check! (= 1 (count (:wsign ctx)))
-          "add-edge-to-wsign must append the edge to wsign")
+          "add-line-edge-to-wsign must append the edge to wsign")
   (check! (= #{#{1 2}} (set (keys (:edges ctx))))
-          "add-edge-to-wsign must remove only the consumed edge")
+          "add-line-edge-to-wsign must remove only the consumed edge")
   (check! (= edge-b (get (:edges ctx) #{1 2}))
-          "add-edge-to-wsign must keep the remaining edges map searchable"))
+          "add-line-edge-to-wsign must keep the remaining edges map searchable"))
 
 (let [ctx {:edges {#{0 1} edge-a #{1 2} edge-b}
            :path [[0 1] [1 2]]
@@ -180,21 +210,60 @@
   (check! (= [edge-a edge-b] res)
           "build-wsign must append every edge along the path"))
 
+(let [standalone (assoc edge-a :start 0 :end 0 :ltype :loop :len 13)
+      ctx {:edges {#{0} standalone} :wsign []}
+      res (conv/add-loop-edge-to-wsign ctx 0)]
+  (check! (= [standalone] (:wsign res))
+          "add-loop-edge-to-wsign must append a long loop edge")
+  (check! (empty? (:edges res))
+          "add-loop-edge-to-wsign must consume the loop edge")
+  (check! (= ctx (conv/add-loop-edge-to-wsign ctx 1))
+          "add-loop-edge-to-wsign must ignore missing loop edges")
+  (let [short-ctx (assoc ctx :edges {#{0} (assoc standalone :len 12)})]
+    (check! (= short-ctx (conv/add-loop-edge-to-wsign short-ctx 0))
+            "add-loop-edge-to-wsign must ignore loops at min-loop-length")))
+
+(let [ctx (conv/add-edge-to-wsign
+           {:edges {#{0 1} edge-a} :loops [] :wsign []}
+           [0 1])]
+  (check! (= [edge-a] (:wsign ctx))
+          "add-edge-to-wsign must append an edge not belonging to a loop")
+  (check! (empty? (:edges ctx))
+          "add-edge-to-wsign must consume the selected edge"))
+
 (check! (= triangle-lsign (conv/build-loop triangle-edges triangle-loop))
         "build-loop must merge cycle edges into one oriented lsign")
 
-(let [ctx (conv/add-loop-to-wsign
+(let [ctx (conv/add-combined-loop-to-wsign
            {:edges triangle-edges
             :loops [triangle-loop]
             :wsign []}
            [0 1]
            triangle-loop)]
   (check! (= [triangle-lsign] (:wsign ctx))
-          "add-loop-to-wsign must append the combined loop lsign")
+          "add-combined-loop-to-wsign must append the combined loop lsign")
   (check! (empty? (:edges ctx))
-          "add-loop-to-wsign must consume every edge of the loop")
+          "add-combined-loop-to-wsign must consume every edge of the loop")
   (check! (empty? (:loops ctx))
-          "add-loop-to-wsign must remove the emitted loop"))
+          "add-combined-loop-to-wsign must remove the emitted loop"))
+
+(let [ctx (conv/add-edge-to-wsign
+           {:edges triangle-edges :loops [triangle-loop] :wsign []}
+           [0 1])]
+  (check! (= [triangle-lsign] (:wsign ctx))
+          "add-edge-to-wsign must emit the loop containing an edge")
+  (check! (empty? (:edges ctx))
+          "add-edge-to-wsign must consume every edge of the containing loop")
+  (check! (empty? (:loops ctx))
+          "add-edge-to-wsign must remove the emitted loop"))
+
+(let [standalone (assoc edge-a :start 0 :end 0 :ltype :loop :len 13)
+      ctx {:edges {#{0} standalone #{0 1} edge-a}
+           :path [[0 1]]
+           :loops []
+           :wsign []}]
+  (check! (= [standalone edge-a] (conv/build-wsign ctx))
+          "build-wsign must emit a loop edge at the start of a path"))
 
 (check! (= [] (conv/normalize-wsign []))
         "normalize-wsign must return an empty vector for no lsigns")
@@ -229,6 +298,23 @@
           "normalize2-lsign must compute corpus width and height")
   (check! (= 1 (:ltype norm))
           "normalize2-lsign must preserve the ltype"))
+(let [norm (conv/normalize2-lsign
+            {:ltype 1
+             :lineseq [[5 7 128] [5 8 136] [5 7 144]]
+             :len 3})]
+  (check! (= [[0 0 128] [0 1 136] [0 0 144]] (:lineseq norm))
+          "normalize2-lsign must keep an ltype-1 lineseq with tied endpoints"))
+(let [norm (conv/normalize2-lsign
+            {:ltype 0
+             :lineseq [[2 2 1] [2 1 1] [2 0 1] [1 0 1]
+                       [0 0 1] [0 1 1] [0 2 1] [1 2 1]]
+             :len 8})]
+  (check! (= [[1 0 1] [0 0 1] [0 1 1] [0 2 1]
+              [1 2 1] [2 2 1] [2 1 1] [2 0 1]]
+             (:lineseq norm))
+          "normalize2-lsign must rotate an ltype-0 lineseq")
+  (check! (= [2 2] [(:width norm) (:height norm)])
+          "normalize2-lsign must compute loop dimensions"))
 
 ;; entry point
 
@@ -247,5 +333,15 @@
           "a long straight trace must produce one normalized lsign")
   (check! (every? contract? wsign)
           "image->wsign must emit only the lsign contract keys"))
+(let [ring-cells (map (fn [[r c]] [r (+ c 2)]) (square-ring-cells 6))
+      line-cells (mapv (fn [c] [10 c]) (range 20))
+      mixed-img (utl/bin-u8 (utl/cells-to-matrix [12 25]
+                                                 (concat ring-cells line-cells)))
+      wsign (conv/image->wsign mixed-img)]
+  (check! (= [0 1] (mapv :ltype wsign))
+          "image->wsign must sort shapes by compare-lsign")
+  (check! (= [[0 2] [10 0]]
+             (mapv #(vec (take 2 (first (:lineseq %)))) wsign))
+          "image->wsign must order lsigns from the top-left shape"))
 
 (println "converter tests passed")

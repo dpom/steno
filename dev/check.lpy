@@ -10,7 +10,7 @@
 
 (def corpus-dir "/home/dan/pers/projects/steno/resources/corpus")
 
-(defn check
+(defn get-corpus-element
   [dir pos]
   (let [p (bio/path corpus-dir dir)
         f     (-> p
@@ -19,8 +19,11 @@
                   (nth pos))]
     (->> f
          (bio/path p)
-         utl/load-edn
-         show/show-lsign)))
+         utl/load-edn)))
+
+(defn check
+  [dir pos]
+  (show/show-lsign (get-corpus-element dir pos)))
 
 (defn get-letter-dimensions
   [corpus]
