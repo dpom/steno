@@ -16351,3 +16351,242 @@ edges
 
 
 #+end_src
+
+* 2026-12-04
+
+- continui operatua de refacere a corpusului:
+  #+begin_src clojure
+(require '[dev.check :as dc])
+
+
+(def o-corpus (dc/get-dir-corpus "o"))
+(first o-corpus)
+;; => {:lineseq [[0 24 132] [0 25 160] [0 26 160] [0 27 160] [0 28 160] [0 29 160] [0 30 160] [0 31 40] [1 32 130] [1 33 40] [2 34 10] [3 35 66] [4 35 80] [5 35 80] [6 35 24] [7 36 66] [8 36 20] [9 35 65] [10 35 80] [11 35 80] [12 35 80] [13 35 80] [14 35 20] [15 34 65] [16 34 80] [17 34 80] [18 34 80] [19 34 20] [20 33 65] [21 33 20] [22 32 65] [23 32 20] [24 31 5] [25 30 5] [26 29 5] [27 28 33] [27 27 132] [28 26 33] [28 25 132] [29 24 33] [29 23 132] [30 22 33] [30 21 160] [30 20 160] [30 19 132] [31 18 33] [31 17 160] [31 16 132] [32 15 33] [32 14 160] [32 13 160] [32 12 160] [32 11 160] [32 10 130] [31 9 40] [31 8 130] [30 7 10] [29 6 10] [28 5 40] [28 4 130] [27 3 24] [26 3 66] [25 2 24] [24 2 66] [23 1 24] [22 1 80] [21 1 80] [20 1 66] [19 0 24] [18 0 80] [17 0 80] [16 0 80] [15 0 65] [14 1 20] [13 1 65] [12 2 20] [11 2 65] [10 3 5] [9 4 5] [8 5 5] [7 6 132] [7 7 33] [6 8 132] [6 9 33] [5 10 132] [5 11 33] [4 12 5] [3 13 5] [2 14 132] [2 15 33] [1 16 132] [1 17 160] [1 18 160] [1 19 160] [1 20 160] [1 21 160] [1 22 160] [1 23 33]], :len 98, :width 36, :pos 0, :fileimage "tmp/template/template-01-05.png", :ltype 0, :height 32}
+
+
+
+
+(mapv (juxt :len :width :height) o-corpus)
+[[98 36 32]
+ [91 27 33]
+ [91 27 33]
+ [79 23 29]
+ [79 23 29]
+ [72 31 25]
+ [72 31 25]
+ [68 26 22]
+ [75 31 24]
+ [75 31 24]
+ [273 85 97]
+ [178 69 55]
+ [314 121 87]
+ [256 71 100]
+ [220 81 58]
+ [363 135 103]
+ [273 92 93]
+ [175 70 53]
+ [139 54 46]
+ [342 130 118]
+ [243 99 76]
+ [196 75 63]
+ [310 130 78]
+ [136 55 45]
+ [156 63 50]
+ [106 39 34]
+ [285 117 81]
+ [116 34 46]
+ [197 77 71]
+ [147 56 47]
+ [240 103 58]
+ [147 60 44]
+ [307 130 83]
+ [322 114 104]
+ [315 132 70]]
+
+(dc/get-letter-dimensions o-corpus)
+{
+ :min-len 68,
+ :max-len 363,
+ :min-height 22,
+ :max-height 118,
+ :min-width 23,
+ :max-width 135
+ }
+
+(dc/get-letter-dimensions (dc/get-dir-corpus "a"))
+{
+ :min-len 29,
+ :max-len 158,
+ :min-height 11,
+ :max-height 55,
+ :min-width 11,
+ :max-width 65}
+
+(def a-corpus (dc/get-dir-corpus "a"))
+
+(mapv (juxt :len :width :height) a-corpus)
+[[54 19 18]
+[47 17 17]
+[54 16 18]
+[54 16 18]
+[34 12 11]
+[34 12 11]
+[46 12 18]
+[46 12 18]
+[57 20 17]
+[57 20 17]
+[42 16 15]
+[126 44 41]
+[61 28 18]
+[29 11 13]
+[139 59 31]
+[148 53 55]
+[105 44 29]
+[152 60 40]
+[150 60 47]
+[134 51 43]
+[158 65 44]
+[118 44 44]
+[145 55 44]]
+
+
+#+end_src
+
+* 2026-12-11
+
+- continui operatua de refacere a corpusului:
+  #+begin_src clojure
+(require '[dev.check :as dc])
+
+(mapv (juxt :letter :min-len :max-len :min-width :max-width :min-height :max-height) (dc/letter-dim))
+[
+ ["a" 29 134 11 52 13 38]
+ ["o" 105 384 34 135 29 143]
+ ["p" 54 111 3 5 55 110]
+ ["t" 99 99 98 98 7 7]
+ ["d" 179 179 165 165 32 32]
+ ["c" 55 87 37 81 54 80]
+ ["f" 105 105 66 66 99 99]
+ ["v" 160 160 71 71 158 158]
+ ["l" 34 168 35 169 11 53]
+ ["r" 104 263 103 269 35 110]
+ ["m" 165 269 64 129 104 140]
+ ["n" 153 183 70 123 106 122]
+ ["j" 198 231 170 192 66 88]
+ ["s" 157 250 112 181 65 120]
+ ["ge" 275 275 192 192 83 83]
+ ["i^n" 67 101 55 80 24 70]
+]
+
+(mapv (juxt :fileimage :len :width :height) (dc/get-dir-corpus "a"))
+[["tmp/yoga-01-01a/yoga-01-01a-13-00.png" 61 28 18]
+["tmp/yoga-01-01a/yoga-01-01a-15-00.png" 29 11 13]
+["tmp/yoga-01-02a/yoga-01-02a-35-03.png" 134 52 38]
+["tmp/yoga-01-02a/yoga-01-02a-42-00.png" 119 50 33]
+["tmp/yoga-01-02a/yoga-01-02a-45-01.png" 111 36 31]
+["tmp/yoga-01-02a/yoga-01-02a-53-04.png" 42 13 18]
+["tmp/yoga-01-02a/yoga-01-02a-54-00.png" 96 30 32]]
+
+
+(mapv (juxt :fileimage :len :width :height) (dc/get-dir-corpus "o"))
+["tmp/yoga-01-01a/yoga-01-01a-06-00.png" 273 85 97]
+["tmp/yoga-01-01a/yoga-01-01a-07-02.png" 126 44 41]
+["tmp/yoga-01-02a/yoga-01-02a-00-00.png" 178 69 55]
+["tmp/yoga-01-02a/yoga-01-02a-00-01.png" 314 121 87]
+["tmp/yoga-01-02a/yoga-01-02a-00-01.png" 139 59 31]
+["tmp/yoga-01-02a/yoga-01-02a-00-02.png" 256 71 100]
+["tmp/yoga-01-02a/yoga-01-02a-00-02.png" 148 53 55]
+["tmp/yoga-01-02a/yoga-01-02a-00-06.png" 220 81 58]
+["tmp/yoga-01-02a/yoga-01-02a-02-00.png" 105 44 29]
+["tmp/yoga-01-02a/yoga-01-02a-02-01.png" 363 135 103]
+["tmp/yoga-01-02a/yoga-01-02a-02-02.png" 152 60 40]
+["tmp/yoga-01-02a/yoga-01-02a-03-04.png" 273 92 93]
+["tmp/yoga-01-02a/yoga-01-02a-03-05.png" 175 70 53]
+["tmp/yoga-01-02a/yoga-01-02a-07-01.png" 139 54 46]
+["tmp/yoga-01-02a/yoga-01-02a-08-00.png" 342 130 118]
+["tmp/yoga-01-02a/yoga-01-02a-08-01.png" 150 60 47]
+["tmp/yoga-01-02a/yoga-01-02a-10-00.png" 243 99 76]
+["tmp/yoga-01-02a/yoga-01-02a-12-00.png" 134 51 43]
+["tmp/yoga-01-02a/yoga-01-02a-16-00.png" 196 75 63]
+["tmp/yoga-01-02a/yoga-01-02a-16-01.png" 310 130 78]
+["tmp/yoga-01-02a/yoga-01-02a-17-00.png" 136 55 45]
+["tmp/yoga-01-02a/yoga-01-02a-19-00.png" 158 65 44]
+["tmp/yoga-01-02a/yoga-01-02a-20-00.png" 156 63 50]
+["tmp/yoga-01-02a/yoga-01-02a-24-01.png" 106 39 34]
+["tmp/yoga-01-02a/yoga-01-02a-24-02.png" 285 117 81]
+["tmp/yoga-01-02a/yoga-01-02a-26-03.png" 116 34 46]
+["tmp/yoga-01-02a/yoga-01-02a-26-04.png" 197 77 71]
+["tmp/yoga-01-02a/yoga-01-02a-26-05.png" 147 56 47]
+["tmp/yoga-01-02a/yoga-01-02a-26-06.png" 240 103 58]
+["tmp/yoga-01-02a/yoga-01-02a-26-07.png" 118 44 44]
+["tmp/yoga-01-02a/yoga-01-02a-26-08.png" 147 60 44]
+["tmp/yoga-01-02a/yoga-01-02a-28-00.png" 307 130 83]
+["tmp/yoga-01-02a/yoga-01-02a-30-00.png" 145 55 44]
+["tmp/yoga-01-02a/yoga-01-02a-31-01.png" 322 114 104]
+["tmp/yoga-01-02a/yoga-01-02a-31-02.png" 315 132 70]
+["tmp/yoga-01-02a/yoga-01-02a-32-00.png" 181 70 53]
+["tmp/yoga-01-02a/yoga-01-02a-33-00.png" 280 123 75]
+["tmp/yoga-01-02a/yoga-01-02a-34-01.png" 112 45 34]
+["tmp/yoga-01-02a/yoga-01-02a-35-00.png" 134 41 54]
+["tmp/yoga-01-02a/yoga-01-02a-35-01.png" 138 55 40]
+["tmp/yoga-01-02a/yoga-01-02a-35-02.png" 220 82 84]
+["tmp/yoga-01-02a/yoga-01-02a-35-05.png" 259 85 88]
+["tmp/yoga-01-02a/yoga-01-02a-40-00.png" 244 100 75]
+["tmp/yoga-01-02a/yoga-01-02a-41-00.png" 232 63 92]
+["tmp/yoga-01-02a/yoga-01-02a-41-01.png" 292 123 72]
+["tmp/yoga-01-02a/yoga-01-02a-45-03.png" 155 63 38]
+["tmp/yoga-01-02a/yoga-01-02a-46-00.png" 265 80 93]
+["tmp/yoga-01-02a/yoga-01-02a-47-00.png" 384 131 143]
+["tmp/yoga-01-02a/yoga-01-02a-50-00.png" 242 88 81]
+["tmp/yoga-01-02a/yoga-01-02a-50-02.png" 250 91 78]
+["tmp/yoga-01-02a/yoga-01-02a-51-00.png" 114 42 33]
+["tmp/yoga-01-02a/yoga-01-02a-53-00.png" 134 50 49]
+["tmp/yoga-01-02a/yoga-01-02a-53-02.png" 128 46 40]
+["tmp/yoga-01-02a/yoga-01-02a-56-00.png" 254 100 79]
+["tmp/yoga-01-02a/yoga-01-02a-56-01.png" 256 113 66]
+["tmp/yoga-01-02a/yoga-01-02a-57-00.png" 148 62 43]
+
+(mapv (juxt :fileimage :len :width :height) (dc/get-dir-corpus "l"))
+[["tmp/yoga-01-02a/yoga-01-02a-24-02.png" 145 144 40]
+ ["tmp/yoga-01-02a/yoga-01-02a-26-06.png" 137 136 33]
+ ["tmp/yoga-01-02a/yoga-01-02a-26-07.png" 34 35 11]
+ ["tmp/yoga-01-02a/yoga-01-02a-28-00.png" 168 169 53]
+ ["tmp/yoga-01-02a/yoga-01-02a-31-02.png" 103 102 25]
+ ["tmp/yoga-01-02a/yoga-01-02a-33-00.png" 131 129 38]
+ ["tmp/yoga-01-02a/yoga-01-02a-41-01.png" 116 115 25]
+ ["tmp/yoga-01-02a/yoga-01-02a-50-02.png" 123 124 29]
+ ["tmp/yoga-01-02a/yoga-01-02a-56-01.png" 147 146 35]]
+
+(mapv (juxt :fileimage :len :width :height) (dc/get-dir-corpus "r"))
+[["tmp/yoga-01-01a/yoga-01-01a-12-01.png" 224 223 54]
+ ["tmp/yoga-01-02a/yoga-01-02a-10-00.png" 232 230 89]
+ ["tmp/yoga-01-02a/yoga-01-02a-12-00.png" 263 263 110]
+ ["tmp/yoga-01-02a/yoga-01-02a-16-01.png" 104 103 35]
+ ["tmp/yoga-01-02a/yoga-01-02a-17-00.png" 109 105 40]
+ ["tmp/yoga-01-02a/yoga-01-02a-23-00.png" 180 176 64]
+ ["tmp/yoga-01-02a/yoga-01-02a-24-01.png" 132 129 46]
+ ["tmp/yoga-01-02a/yoga-01-02a-30-00.png" 135 133 43]
+ ["tmp/yoga-01-02a/yoga-01-02a-32-00.png" 135 133 48]
+ ["tmp/yoga-01-02a/yoga-01-02a-34-01.png" 141 139 56]
+ ["tmp/yoga-01-02a/yoga-01-02a-36-01.png" 251 269 71]
+ ["tmp/yoga-01-02a/yoga-01-02a-42-00.png" 144 134 62]
+ ["tmp/yoga-01-02a/yoga-01-02a-51-00.png" 118 117 48]
+ ["tmp/yoga-01-02a/yoga-01-02a-53-01.png" 150 149 49]
+ ["tmp/yoga-01-02a/yoga-01-02a-57-00.png" 122 118 70]]
+
+
+(def dir "contj")
+
+(dc/check dir 0)
+
+
+(dc/show-split dir 0 [104 90])
+
+
+(dc/split-el dir 0 [104 90] "c" "d")
+
+(dc/check dir 1)
+
+
+
+#+end_src

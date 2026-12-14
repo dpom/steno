@@ -2,13 +2,25 @@
   (:require
    [basilisp.io :as bio]
    [dev.show :as show]
+   [steno.converter :as conv]
    [steno.corpus :as corpus]
    [steno.utils :as utl]
    [steno.translator :as tra])
   (:import
-   os))
+   os
+   [os.path :as path]))
 
 (def corpus-dir "/home/dan/pers/projects/steno/resources/corpus")
+
+(defn get-dir-corpus
+  "Get corpus from a directory."
+  [dir]
+  (let [p (bio/path corpus-dir dir)
+        l (->> p
+               os/listdir
+               sort
+               (map #(bio/path p %)))]
+    (mapv utl/load-edn l)))
 
 (defn get-corpus-element
   [dir pos]
@@ -27,9 +39,12 @@
 
 (defn get-letter-dimensions
   [corpus]
-  (let [width (map :width corpus)
+  (let [len (map :len corpus)
+        width (map :width corpus)
         height (map :height corpus)]
-    {:min-width (apply min width)
+    {:min-len (apply min len)
+     :max-len (apply max len)
+     :min-width (apply min width)
      :max-width (apply max width)
      :min-height (apply min height)
      :max-height (apply max height)}))
@@ -43,3 +58,45 @@
             (when (seq corpus)
               (assoc (get-letter-dimensions corpus) :letter letter))))
         (concat tra/type-0-letters tra/type-1-letters)))
+
+(defn show-split
+  [dir pos point]
+  (let [{:keys [lineseq]} (get-corpus-element dir pos)
+        ls (split-with (complement (partial conv/adiacent? point)) lineseq)]
+    (if (seq (second ls))
+      (do
+        (show/show-two-lseqs ls)
+        "ok")
+      "wrong split")))
+
+(defn adauga-litera-str
+  "Add a letter to the end of the file name (before extension)."
+  [nume-fisier litera]
+  (let [[baza extensie] (path/splitext nume-fisier)]
+    (str baza litera extensie)))
+
+(defn modif-filepath
+  "Add a letter sufix to the file name. Return the full filepath."
+  [dir pos letter]
+  (let [p (bio/path corpus-dir dir)
+        f     (-> p
+                  os/listdir
+                  sort
+                  (nth pos))
+        [baza extensie] (path/splitext f)]
+    (bio/path p (str baza letter extensie))))
+
+(defn split-el
+  "Split a corpus element in two separate corpus elements."
+  [dir pos point letter1 letter2]
+  (let [{:keys [lineseq] :as el} (get-corpus-element dir pos)
+        [l1 l2] (split-with (complement (partial conv/adiacent? point)) lineseq)]
+    (if (seq l2)
+      (let [el1 (conv/normalize2-lsign
+                 (assoc el :lineseq l1))
+            el2 (conv/normalize2-lsign
+                 (assoc el :lineseq l2))]
+        (corpus/save-corpus-item (modif-filepath dir pos letter1) el1)
+        (corpus/save-corpus-item (modif-filepath dir pos letter2) el2)
+        "ok")
+      "wrong split")))

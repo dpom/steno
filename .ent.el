@@ -30,6 +30,18 @@
       :doc "run tests"
       :action "bb test")
 
+(task "corpus"
+      :doc "Renormalize corpus"
+      :action "bb app renormalize-corpus")
+
+(task "ref"
+      :doc "Make references"
+      :action "bb app make-references")
+
+(task "app"
+      :doc "Run check application"
+      :action "bb app check")
+
 (provide '.ent)
 ;;; .ent.el ends here
 
